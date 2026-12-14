@@ -1,0 +1,4 @@
+playwright>=1.40
+Pillow>=9.0
+numpy>=1.24
+scipy>=1.10

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Jimeng Swap"
+  short_description: "Ship and run 即梦 batch image compositing"
+  default_prompt: "Use $jimeng-swap to stage the next batch of scenes, write one prompt per scene, run jimeng_swap.py, then review and re-run only the weak frames."
