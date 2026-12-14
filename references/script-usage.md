@@ -29,7 +29,7 @@ Only image extensions count (`.jpg .jpeg .png .webp .bmp`). Both folders are rea
 
 ## Pairing
 
-- `--mode pair` (default): one round per index, `max(len(A), len(B))` rounds total, wrapping both lists independently. With one file in `images_A` and twelve in `images_B`, you get exactly those twelve pairs - the default 1 reference : 12 scenes. With two references and twelve scenes, each reference is used six times.
+- `--mode pair`: one round per index, `max(len(A), len(B))` rounds total, wrapping both lists independently. With one file in `images_A` and twelve in `images_B`, you get exactly those twelve pairs - the default 1 reference : 12 scenes. With two references and twelve scenes, each reference is used six times.
 - `--mode combo`: full cross product, every sample against every scene. Plan the round count before using it.
 - `--mode single`: 每轮只输入场景图一张，不传引用图。`images_A` 可以空着。输出名去掉 `A.._` 前缀，CSV 的 `A` 列留空。用在"提示词本身已经说清楚要什么"的场合。
 - `--only a,b,c`: keeps only scenes whose filename contains one of those comma-separated substrings. It filters scenes, never samples.
@@ -44,7 +44,7 @@ The ratio is a user choice. Default to twelve scenes per reference and switch to
 | `--url` | `JIMENG_URL` if set, else `https://jimeng.jianying.com/ai-tool/home` | Target page. The account-neutral home page is the default: 即梦 now redirects the old `/ai-tool/generate?workspace=<id>` link, and a baked-in workspace id belongs to whoever created it. Pass `--url` to aim at a specific workspace. |
 | `--profile` | `JIMENG_PROFILE` if set, else `profile/` beside the script | Persistent Chromium/Edge user data directory that is already signed in to 即梦. |
 | `--browser` | `msedge` | `msedge` or `chromium`, must match an installed channel. |
-| `--mode` | `pair` | `pair` = 引用图 + 场景图两张; `combo` = 两张全交叉; `single` = 每轮只输入场景图一张. |
+| `--mode` | `single` | `single` = 每轮只输入场景图一张（默认）; `pair` = 引用图 + 场景图两张; `combo` = 两张全交叉. |
 | `--model` | `JIMENG_MODEL` if set, else `Seedream 4.7` | Generation model to select on the page, matched against the option text. Pass an empty string to leave the page's current model alone. |
 | `--gen-count` | 1 | The page's 「N张」 control - click it and it opens a row of numbers 1..8. Default forces **1 张 per submission**; `0` leaves whatever the page already has alone. If the control cannot be found the run logs `[张数] …` and continues instead of aborting. |
 | `--min-credits` | -1 | Floor on the account's 积分 checked before anything is submitted. `-1` = auto, computed as this instance's round count × `--gen-count`. Any number you give replaces the estimate. |

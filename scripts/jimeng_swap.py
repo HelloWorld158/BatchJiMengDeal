@@ -33,7 +33,7 @@
                                             # 组内也切换：单对话累计提交后开新对话（默认 12）
   python jimeng_swap.py --gen-timeout 240    # 提交后等结果图落盘的最长秒数（默认 180）
   python jimeng_swap.py --gen-count 1        # 每次只生成 1 张（默认 1；0=不碰页面当前张数）
-  python jimeng_swap.py --mode single        # 每轮只输入场景图一张，不传引用图
+  python jimeng_swap.py --mode single        # 默认：每轮只输入场景图一张，不传引用图
   python jimeng_swap.py --no-download        # 只发送不下载
 
 输出：
@@ -1879,8 +1879,8 @@ def main():
     ap.add_argument("--profile", default=DEFAULT_PROFILE,
                     help="持久化浏览器 profile 目录，需已登录即梦；也可用 JIMENG_PROFILE 指定")
     ap.add_argument("--browser", default="msedge", choices=["chromium", "msedge"])
-    ap.add_argument("--mode", default="pair", choices=["pair", "combo", "single"],
-                    help="pair=引用图+场景图两张；combo=两张全交叉；single=每轮只输入场景图一张")
+    ap.add_argument("--mode", default="single", choices=["pair", "combo", "single"],
+                    help="single（默认）=每轮只输入场景图一张，不传引用图；pair=引用图+场景图两张；combo=两张全交叉")
     ap.add_argument("--model", default=os.environ.get("JIMENG_MODEL", "Seedream 4.7"),
                     help="生成模型名，按页面选项文本匹配；传空字符串则不切换模型")
     ap.add_argument("--gen-count", type=int, default=1,
