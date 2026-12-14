@@ -105,3 +105,14 @@ When a prompt is over budget, trim in this order: shorten the scene description,
 - Adjectives about realism ("photorealistic", "high quality", "8k") instead of constraints.
 - Asking for the effect and its environment change at once ("add atmosphere", "make it look like a fire broke out").
 - Inventing label text or timestamps that are not on the frame.
+- Reusing one prompt across the batch when the effect description came from text.
+
+## Single-image mode (no sample image)
+
+When the job runs with `--mode single` there is no sample image at all, so the first lever in "Levers, strongest first" does not exist. The prompt text carries the whole instruction:
+
+- **EFFECT** is written from the client's description, not copied from a frame. Name what it looks like, its tint and its bounds with the same vocabulary as the category sections above; without a sample to dominate, the text is the only shape reference.
+- **TARGET and PLACEMENT** must name an object that already exists in the frame, or describe the effect's source as newly placed with an in-frame anchor. If there is nowhere honest to put the effect, say so and ask instead of forcing it.
+- **ANCHOR and the prohibition lists carry the size control** that a sample would otherwise carry. After any client complaint about scale, repeat the anchor in every later prompt.
+- SCENE, LIGHT, OSD and CAMERA slots are filled exactly as in pair mode; a single-image frame is still a surveillance copy, not a redraw.
+- Per-scene bodies still differ even when every scene shares one effect description; the batch must not collapse into one generic answer.
