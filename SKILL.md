@@ -1,6 +1,6 @@
 ---
 name: jimeng-swap
-description: Batch-generate 即梦 (Jimeng) composites with the shipped runner: two-image (effect reference + scene) or background-plus-prompt single-image (--mode single). Stage scenes, write per-image prompts, run jimeng_swap.py, review and re-run weak frames. Use for 即梦 batch jobs mentioning jimeng_swap.py, images_A/images_B batches, or frame retries; not for other platforms or text-only brainstorming.
+description: Batch-generate 即梦 (Jimeng) composites with jimeng_swap.py: pair (reference + scene) or single-image mode, plus a small-target (小目标) loop - crop the target, generate on the zoom, paste back. Use for 即梦 batch jobs, images_A/images_B staging or frame retries; not for other platforms or text-only brainstorming.
 ---
 
 # Jimeng Swap
@@ -97,7 +97,7 @@ Do not ask the user for `jimeng_swap.py`. This skill carries a working copy plus
 python scripts/bootstrap.py <workspace dir>
 ```
 
-That copies `jimeng_swap.py`, `next_group.py`, `montage_dir.py`, `osd_strip.py`, `crop2.py`, `review_round.py` and `requirements.txt` into the target, and creates `images_A/`, `images_As/`, `images_B/`, `images_B/_prev/`, `accepted/`, `output/`. It never overwrites an existing file unless you pass `--force`, so it is safe to re-run on a workspace that already has prompts or results.
+That copies `jimeng_swap.py`, `next_group.py`, `montage_dir.py`, `osd_strip.py`, `crop2.py`, `review_round.py`, `crop_stage.py`, `paste_back.py` and `requirements.txt` into the target, and creates `images_A/`, `images_As/`, `images_B/`, `images_B/_prev/`, `accepted/`, `output/`. It never overwrites an existing file unless you pass `--force`, so it is safe to re-run on a workspace that already has prompts or results.
 
 Two reasons the copy must live **inside** the workspace rather than be run from the skill folder:
 
@@ -186,6 +186,8 @@ Full flag list and pairing semantics: [references/script-usage.md](references/sc
 6. **Stop retrying a scene once it hits the attempt limit** - three by default, or whatever the user set - and record it as unusable. Some frames are structurally incompatible. Details: [references/review-loop.md](references/review-loop.md).
 7. **One group is the default scope.** Repeat the loop for the next group only when the user asked for a number of consecutive groups. After the requested groups, stop and report what is left in each pool.
 
+The object being modified is small in the frame (under the area threshold, or the client says 小目标)? The loop is the same, wrapped in crop → generate → paste back - see 「Small targets: crop → generate → paste back」 below.
+
 ## Single-image mode (background + prompt, no reference set)
 
 Some jobs arrive with no 引用图 at all: the user supplies only 背景图 and the effect lives entirely in the words. `jimeng_swap.py --mode single` runs exactly this job shape: each round uploads the scene image alone, `images_A` may stay empty, results are saved as `<scene stem>.png` and the `A` column of `results.csv` stays empty. Grouping, conversation boundaries, the 积分 gate, `--gen-count 1` and every review helper behave exactly as in pair mode, so the defaults are shared: **N = 12 scenes per group, one submission produces 1 image, a rejected scene gets at most 3 attempts**.
@@ -200,6 +202,38 @@ The workflow is the pair loop with the reference step removed:
 6. **Revise with sub-agents when the reject list is long.** One sub-agent per rejected scene is allowed: hand it the original prompt, the client's comment and the observed frame, let it return the rewritten prompt, then merge and re-run yourself. Keep the feedback list visible and newest-first, exactly as in pair mode.
 
 Two things do not change and must not be worked around: the generation mode stays 图片生成, and accepted output is never deleted or overwritten.
+
+## Small targets: crop → generate → paste back
+
+When the object being modified is small in the frame - a wheel on a 960x540 surveillance shot, a distant trailer, a label on machinery - the full frame spends most of its pixels on background that must not change, and the model either ignores the edit or renders it mush. The fix is geometric: crop the target region out, upscale it so the model sees it large, generate on the crop like any other scene, then paste the result back into the original frame. The pools, the group mechanics, the prompts and the review loop are all unchanged - only the scene pixels and the final composite step differ.
+
+### What counts as a small target
+
+A scene takes the crop route when **either** rule fires:
+
+- **Area rule (default):** the target box covers **less than 10% of the frame area**. `crop_stage.py --threshold` changes the number; the user may set any value.
+- **Wording rule:** the client insists, or the prompt itself says 小目标 or asks for a zoomed local treatment. Wording outranks geometry - mark the entry `"force": true` and crop it whatever its measured ratio.
+
+The override cuts both ways: a scene under the threshold that the user wants processed as a whole frame gets `"skip": true` and stays on the normal route. `crop_stage.py` prints the ratio and the rule that fired per scene, so borderline calls stay visible and the user can overrule with numbers in front of them.
+
+### The loop
+
+Boxes come from looking: montage and zoom helpers (`montage_dir.py`, `crop2.py`, `osd_strip.py`) to find the target in each frame, then a draft JSON - one entry per scene:
+
+```json
+[{"tag": "g24_01", "scene": "1_20261214_112800_50", "box": [790, 215, 950, 275]}]
+```
+
+`box` is `[x0, y0, x1, y1]` in pixels or as 0-1 fractions (auto-detected); `tag` becomes the crop's filename and the key generated results are found by later - unique inside the group. Extra keys (`night`, `prompt`, ...) ride into the manifest.
+
+1. **Verify the boxes before spending a credit.** `python crop_stage.py --group g24 --boxes _boxes_g24.json --sheet _crops/g24_boxes.png --dry` draws every box in red on a contact sheet with its area ratio and classification. Read the sheet; a wrong box is a wasted generation and the sheet costs nothing.
+2. **Commit.** Same command without `--dry`: crops each small-target region from `images_Bs`, upscales it (LANCZOS, `--scale`, default 4), writes `<tag>.png` into `images_Bs`, and writes the authoritative `_manifest_g24.json` (tag, scene, pixel box, scale, ratio, source path, plus your extra keys). Full-frame scenes are reported and left out. Add `--stage` to copy the group's crops into `images_B` right away - the recommended route, because the full frames sit in `images_Bs` too and `next_group.py`'s name order would stage those first.
+3. **Prompt the crops, not the frames.** Each crop gets a `<tag>.txt` written for **what is visible inside the zoomed region** - the crop is the scene now. Every prompt rule still applies: size the effect against objects inside the crop, lock what must survive. The source full frames are consumed by this job as crop material; do not stage them again as whole frames within the same task.
+4. **Generate** with the normal runner into `output_g24`, review, and re-run rejects with rewritten prompts (`--only <tag>` re-runs a single crop). Nothing about the runner changes.
+5. **Paste back.** `python paste_back.py g24` reads the manifest, finds each result in `output_g24`, checks its aspect ratio against the box (即梦 sometimes returns unrelated platform artwork; a mismatched aspect is a reject, never a paste candidate), masks the AI badge in the corner, feathers the edge, and composites onto the original frame. Output goes to `composite_g24/<scene>.png` - new files only, source frames are never touched - plus zoomed review crops and before/after QC sheets in `_crops/`.
+6. **Review the composites, not the crops.** What the client keeps is what survives pasting; keepers go to `accepted/<group>/` as usual. A rejected crop is re-run and re-pasted. The manifest is the only map between tag, scene and box: never re-derive it from filenames, and never rename a tag or move a box without updating the manifest.
+
+Rules that do not bend: the manifest is the single source of truth for paste-back; paste-back always writes new files under `composite_<group>/` and never into `images_Bs`; a BAD-ASPECT result is a reject, not a paste candidate; and cropping does not relax the prompt-writing rules - it changes what the frame shows, not how to describe it.
 
 ## User feedback overrides this skill
 

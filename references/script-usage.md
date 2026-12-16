@@ -125,3 +125,47 @@ Never point a repeat pass at the previous pass's directory: `--save-dir` is clea
 - **Missing download button** forces a fallback to the 480x270 preview `.webp`. That file is too small to judge detail; re-run it rather than reviewing it.
 - **An "AI generated" badge** is stamped by 即梦 in a corner and can overlap the camera overlay. That is not background drift.
 - **Two runs on one profile** deadlock the browser. Serialise them, or use `--workers`, which clones the profile.
+
+## Small-target helpers (crop_stage.py / paste_back.py)
+
+When the object to modify is small in the frame, the loop becomes crop → generate → paste back. The judgment rule and workflow live in the 「Small targets」 section of SKILL.md; this is the file-level contract.
+
+### Draft box list (input to crop_stage.py)
+
+A JSON array, one entry per scene:
+
+```json
+[
+  {"tag": "g24_01", "scene": "1_20261214_112800_50", "box": [790, 215, 950, 275]},
+  {"tag": "g24_02", "scene": "2_20261214_112800_103", "box": [0.08, 0.73, 0.24, 0.97], "force": true}
+]
+```
+
+- `tag`: the crop's filename stem, unique inside the group; it becomes the staged scene name and the key paste_back.py searches results by.
+- `scene`: source frame stem inside `images_Bs/` (extension optional).
+- `box`: `[x0, y0, x1, y1]`, pixels or 0-1 fractions (auto-detected: every value ≤ 1.0 → fractions).
+- `force` / `skip`: wording-rule override - crop whatever the ratio / never crop. Any other keys (night, prompt, ...) ride through into the manifest.
+
+### crop_stage.py
+
+```bash
+python crop_stage.py --group g24 --boxes _boxes_g24.json \
+  [--threshold 0.10] [--scale 4] [--src-dir images_Bs] [--dest images_Bs] \
+  [--sheet _crops/g24_boxes.png] [--dry] [--stage]
+```
+
+Classifies every entry (box area < `--threshold` of the frame area, or `force`), crops the small targets, upscales them LANCZOS, writes `<tag>.png` into `--dest` and the authoritative `_manifest_<group>.json`. `--dry` plus `--sheet` verifies boxes visually before anything is written; the sheet draws each box in red with its ratio and classification. `--stage` also copies the group's crops into `images_B` (previous batch archived to `images_B/_prev`) - the recommended route for generation, because the full frames share `images_Bs` and `next_group.py`'s name order would stage those first. The manifest is never overwritten by accident: an existing `_manifest_<group>.json` aborts the run. Exits 1 on any ERROR entry (missing frame, bad box, duplicate tag).
+
+### _manifest_<group>.json (output of crop_stage.py, input to paste_back.py)
+
+One entry per cropped scene: `tag`, `scene`, `box` (pixel ints), `scale`, `ratio` (box area / frame area), `src` (source frame path), `reason`, plus every extra key from the draft. paste_back.py reads only this file to map results back onto frames - never re-derive the mapping from filenames.
+
+### paste_back.py
+
+```bash
+python paste_back.py g24 [--outdir output_g24] [--dest composite_g24] \
+  [--badge 0.17,0.10 | none] [--feather 2] [--margin 3] [--scale 3] \
+  [--aspect-tol 0.2] [--no-sheet]
+```
+
+Finds each `<tag>` result in the outdir, accepting the runner's name shapes (`tag.png.png` from the download-button path, `tag.png` / `tag.jpg`, then any file containing the tag), applies the aspect-ratio guard, the AI-badge corner mask and edge feathering, and composites onto the frame recorded in `src`. Writes `composite_g24/<scene>.png` (new files only - source frames are never touched), zoomed review crops `_crops/g24_<tag>_comp.png`, and 2x2 before/after sheets `_crops/g24_qc<N>.png`. A result whose aspect differs from the box by more than `--aspect-tol` is platform artwork, not the edited crop: reported BAD-ASPECT and never pasted. Exits 1 when any entry is MISS, BAD-ASPECT or unreadable.

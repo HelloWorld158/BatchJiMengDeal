@@ -22,7 +22,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCRIPTS = ["jimeng_swap.py", "next_group.py", "montage_dir.py", "osd_strip.py",
-           "crop2.py", "review_round.py", "preflight.py"]
+           "crop2.py", "review_round.py", "preflight.py", "crop_stage.py", "paste_back.py"]
 DIRS = ["images_A", "images_As", "images_B", os.path.join("images_B", "_prev"),
         "images_Bs", "accepted", "output"]
 
